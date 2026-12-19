@@ -12,13 +12,39 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/pytest --cov=app
 ```
 
-The database is `RAG_SERVICE_DATABASE_URL` (default `postgresql+psycopg://rag_app:rag_app@localhost:5432/rag`).
-Tests in `tests/repositories/` run against a real Postgres only when `RAG_SERVICE_TEST_DATABASE_URL`
-is set; otherwise they skip. The Docker image bakes the model in and runs `alembic upgrade head`
-before uvicorn.
+The database is `RAG_SERVICE_DATABASE_URL` (default `postgresql+psycopg://rag_app:rag_app@localhost:5472/rag`,
+the `rag-db` container below). Tests in `tests/repositories/` run against a real Postgres only when
+`RAG_SERVICE_TEST_DATABASE_URL` is set; otherwise they skip. The Docker image bakes the model in and
+runs `alembic upgrade head` before uvicorn.
 
-**Local database:** the `development` repo must run `pgvector/pgvector:pg16` and create the `rag`
-database and the `rag_app` role with the `vector` extension (see the PR that added this service).
+## Running with Docker
+
+rag-service is standalone factory tooling, **not** part of the `development` stack: `docker-compose.yml`
+gives it its own database (`rag-db`, `pgvector/pgvector:pg16`), volume and network.
+
+```bash
+cp .env.example .env                        # optional: RAG_DB_PORT, RAG_DB_USER, RAG_DB_PASSWORD, RAG_DB_NAME
+docker compose --profile dev up -d --build  # start rag-db and rag-service
+curl localhost:50005/rag-service/health     # {"status":"UP"}
+docker compose --profile dev down           # stop; the data is kept
+```
+
+- **Hot reload:** `docker compose --profile dev-hot-reload up --build --watch`. Edits under `app/`
+  are synced into the container and restart the service.
+- **Data:** the knowledge base lives in the volume `rag-service_rag-db-data`.
+- **Reset:** `docker compose --profile dev down -v` deletes the volume. The next `up` re-creates the
+  schema and the `vector` extension through `alembic upgrade head`.
+- **Ports:** 5472 for `rag-db` (`RAG_DB_PORT`) and 50005 for the service.
+- **Host run against `rag-db`:** `docker compose --profile dev up -d rag-db`, then the venv/alembic/uvicorn
+  commands above.
+- **Real-Postgres tests:** use a separate `rag_test` database in `rag-db`:
+
+  ```bash
+  docker exec rag-db createdb -U rag_app rag_test
+  RAG_SERVICE_TEST_DATABASE_URL=postgresql+psycopg://rag_app:rag_app@localhost:5472/rag_test .venv/bin/pytest tests/repositories
+  ```
+
+  Never point it at `rag`: the tests truncate the tables and downgrade the schema to base.
 
 ## How to use from the factory
 

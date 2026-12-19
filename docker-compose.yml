@@ -1,0 +1,61 @@
+# Standalone rag-service: its own pgvector database, volume and network.
+# It is factory tooling, not part of the `development` stack, and never joins its network.
+# Profiles:
+#   dev             rag-db + rag-service from the image (docker compose --profile dev up -d --build)
+#   dev-hot-reload  rag-db + rag-service-hot-reload, which syncs ./app and restarts
+#                   (docker compose --profile dev-hot-reload up --build --watch)
+name: rag-service
+
+services:
+
+  rag-db:
+    image: pgvector/pgvector:pg16
+    container_name: rag-db
+    profiles: ["dev", "dev-hot-reload"]
+    environment:
+      POSTGRES_USER: "${RAG_DB_USER:-rag_app}"
+      POSTGRES_PASSWORD: "${RAG_DB_PASSWORD:-rag_app}"
+      POSTGRES_DB: "${RAG_DB_NAME:-rag}"
+    ports:
+      - "${RAG_DB_PORT:-5472}:5432"
+    volumes:
+      - rag-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rag-service: &rag-service
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rag-service
+    profiles: ["dev"]
+    ports:
+      - "50005:50005"
+    environment:
+      RAG_SERVICE_DATABASE_URL: "postgresql+psycopg://${RAG_DB_USER:-rag_app}:${RAG_DB_PASSWORD:-rag_app}@rag-db:5432/${RAG_DB_NAME:-rag}"
+    depends_on:
+      rag-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:50005/rag-service/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  rag-service-hot-reload:
+    <<: *rag-service
+    # No bind mount: develop.watch syncs ./app into the image's /app/app and restarts.
+    container_name: rag-service-hot-reload
+    profiles: ["dev-hot-reload"]
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./app
+          target: /app/app
+
+volumes:
+  rag-db-data: {}

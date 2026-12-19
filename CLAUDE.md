@@ -69,7 +69,8 @@ id or the file path. Metadata keys: `kind` (`lesson|retro|convention`), `service
 - **Config**: everything environment-specific comes from `Settings` (env `RAG_SERVICE_*`); no URL,
   credential or port in code. Secrets never in the repo.
 - **Typing**: every function has type hints; `Any` only where a library forces it.
-- **Database** (when a feature needs one): SQLAlchemy 2.0 ORM, Postgres from the development repo,
+- **Database** (when a feature needs one): SQLAlchemy 2.0 ORM, Postgres + pgvector from this repo's
+  `docker-compose.yml` (`rag-db`),
   schema changes only through Alembic migrations (`alembic/versions/`, one per change, with a
   working `downgrade`); queries only in repositories, always parameterized (no f-string SQL).
 - **Outbound calls**: `httpx` with a timeout, base URL from `Settings` (`RAG_SERVICE_<CALLEE>_URL`),
@@ -100,11 +101,13 @@ id or the file path. Metadata keys: `kind` (`lesson|retro|convention`), `service
   (`git -C ../<service> show origin/main:CLAUDE.md`). Never their working tree, never an edit.
 - **Git/infra**: no commit, push, `docker` or stack changes unless the user asks (the software
   factory's `/software-factory run` is that ask, for its own job branch).
-- **Local run**: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`, then
-  `.venv/bin/alembic upgrade head && .venv/bin/uvicorn app.main:app --reload --port 50005`. The
-  `development` repo provides Postgres (with pgvector) and Keycloak (`dev-up`).
+- **Local run**: the service is standalone and does not run in the `development` stack.
+  `docker compose --profile dev up -d` runs `rag-db` (port 5472) and the service (50005). For a host
+  run, start only `rag-db` (`docker compose --profile dev up -d rag-db`), then
+  `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"` and
+  `.venv/bin/alembic upgrade head && .venv/bin/uvicorn app.main:app --reload --port 50005`.
   `RAG_SERVICE_DATABASE_URL` points the app and Alembic at the database (default
-  `postgresql+psycopg://rag_app:rag_app@localhost:5432/rag`); set `RAG_SERVICE_TEST_DATABASE_URL`
-  to a disposable pgvector database to run the real-Postgres tests in `tests/repositories/`
-  (they skip without it, as in CI).
+  `postgresql+psycopg://rag_app:rag_app@localhost:5472/rag`); the real-Postgres tests in
+  `tests/repositories/` use a separate `rag_test` database in `rag-db` through
+  `RAG_SERVICE_TEST_DATABASE_URL` (they skip without it, as in CI).
 - **Markdown** files stay under 200 lines.
