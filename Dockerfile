@@ -1,9 +1,11 @@
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN useradd --system app
 COPY pyproject.toml ./
-COPY app ./app
-RUN pip install --no-cache-dir . && useradd --system app
+# Owned by the app user so compose's develop.watch sync can write into /app/app.
+COPY --chown=app app ./app
+RUN pip install --no-cache-dir .
 # Bake the embedding model into the image so the container never downloads at runtime.
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/opt/fastembed')" \
     && chmod -R a+rX /opt/fastembed
