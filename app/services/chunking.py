@@ -14,6 +14,8 @@ _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
 _HEADING_JOIN = " > "
 _PARAGRAPH_SEP = "\n\n"
 _INLINE_SEP = " "
+_PREFIX_SHARE = 4
+"""The heading path takes at most size // _PREFIX_SHARE tokens of a chunk, so the body budget can't collapse."""
 
 
 @dataclass(frozen=True)
@@ -55,8 +57,9 @@ def count_tokens(text: str) -> int:
 def chunk_text(normalized: str, size: int, overlap: int) -> list[TextChunk]:
     """Splits the text into chunks of at most size tokens that never cross a Markdown section.
 
-    Each chunk's content is the section's heading path plus its body; the next chunk of the same
-    section starts with the last overlap tokens of the previous one.
+    Each chunk's content is the section's heading path (cut to size // 4 tokens) plus its body; the
+    next chunk of the same section starts with the last overlap tokens of the previous one, at most
+    half the body budget, so every chunk advances by at least half of it.
     """
     sections = _sections(normalized)
     bodies = [section for section in sections if section.body]
@@ -64,8 +67,9 @@ def chunk_text(normalized: str, size: int, overlap: int) -> list[TextChunk]:
         bodies = [_Section((), normalized)]  # headings only: keep the text itself as one section
     contents: list[str] = []
     for section in bodies:
-        prefix = _HEADING_JOIN.join(section.headings)
-        for body in _chunk_section(section.body, size - count_tokens(prefix), overlap):
+        prefix = _head(_HEADING_JOIN.join(section.headings), size // _PREFIX_SHARE)
+        budget = size - count_tokens(prefix)
+        for body in _chunk_section(section.body, budget, min(overlap, budget // 2)):
             contents.append(f"{prefix}{_PARAGRAPH_SEP}{body}" if prefix else body)
     return [TextChunk(ordinal, content, count_tokens(content)) for ordinal, content in enumerate(contents)]
 
@@ -107,7 +111,6 @@ def _heading_title(text: str) -> str:
 
 
 def _chunk_section(body: str, budget: int, overlap: int) -> list[str]:
-    budget = max(budget, overlap + 1)
     tokens = count_tokens(body)
     if tokens <= budget:
         return [body]
@@ -143,6 +146,14 @@ def _windows(text: str, limit: int) -> list[str]:
     if len(spans) <= limit:
         return [text]
     return [text[spans[i][0] : spans[min(i + limit, len(spans)) - 1][1]] for i in range(0, len(spans), limit)]
+
+
+def _head(text: str, tokens: int) -> str:
+    """The first tokens tokens of the text (a long heading path is cut to this)."""
+    ends = [match.end() for match in _TOKEN.finditer(text)]
+    if len(ends) <= tokens:
+        return text
+    return text[: ends[tokens - 1]] if tokens > 0 else ""
 
 
 def _tail(text: str, tokens: int) -> str:

@@ -106,3 +106,34 @@ def test_heading_title_drops_closing_hashes_only_after_a_space() -> None:
     contents = [chunk.content for chunk in chunk_text(text, 512, 77)]
 
     assert contents == ["Setup\n\nOne.", "C#\n\nTwo.", "Tabbed\n\nThree.\n\n#NoSpace\n\nFour."]
+
+
+def test_long_heading_is_capped_so_chunk_count_stays_bounded() -> None:
+    heading = " ".join(["a"] * 1000)
+    body = " ".join(["w"] * 20_000)
+    text = normalize(f"# {heading}\n\n{body}")
+
+    chunks = chunk_text(text, 512, 77)
+
+    # The heading path keeps at most 512 // 4 tokens; each chunk advances by at least 384 - 77 body tokens.
+    assert len(chunks) <= 20_000 // (512 - 128 - 77) + 1
+    assert all(chunk.token_count <= 512 for chunk in chunks)
+    assert chunks[0].content.startswith(" ".join(["a"] * 128) + "\n\n")
+    assert "w" in chunks[-1].content
+
+
+def test_overlap_never_exceeds_half_the_body_budget() -> None:
+    body = " ".join(f"t{i}" for i in range(100))
+
+    chunks = chunk_text(body, 10, 9)
+
+    assert all(chunk.token_count <= 10 for chunk in chunks)
+    assert len(chunks) <= 100 // 5 + 1
+    assert chunks[1].content.split()[:5] == chunks[0].content.split()[-5:]
+    assert "t99" in chunks[-1].content
+
+
+def test_tiny_size_drops_the_heading_path() -> None:
+    chunks = chunk_text(normalize("# Heading\n\none two three"), 3, 0)
+
+    assert [chunk.content for chunk in chunks] == ["one two three"]
