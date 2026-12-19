@@ -2,8 +2,9 @@
 
 from fastapi import FastAPI
 
-from app.api import health
+from app.api import collections, documents, health, search
 from app.config import get_settings
+from app.errors import register_exception_handlers
 
 
 def create_app() -> FastAPI:
@@ -15,6 +16,9 @@ def create_app() -> FastAPI:
         redoc_url=None,
     )
     app.include_router(health.router, prefix=settings.api_prefix)
+    for module in (collections, documents, search):
+        app.include_router(module.router, prefix=f"{settings.api_prefix}/v1")
+    register_exception_handlers(app)
     return app
 
 

@@ -17,6 +17,8 @@ app/
   clients/<service>.py    outbound HTTP to another service (httpx), one module per callee
   errors.py          domain exceptions + the exception handlers main.py registers
   db.py              engine, session factory, get_session dependency (when there is a database)
+alembic/             Alembic migrations (env.py reads the URL from Settings; versions/0001_... onwards)
+alembic.ini          Alembic config (script_location only, no URL)
 tests/
   conftest.py        fixtures: TestClient(create_app()), dependency overrides
   test_<module>.py   one test module per app module with logic (api, services, clients, ...)
@@ -33,6 +35,20 @@ the test users. Keep it current in the same commit as the change.
 | Method | Path | Request | Response | Errors |
 |---|---|---|---|---|
 | GET | `/rag-service/health` | - | `{"status": "UP"}` | - |
+| POST | `/rag-service/v1/collections` | `{name, description?}` (name `^[a-z0-9][a-z0-9-]{0,62}$`) | 201 `{name, description, embedding_model, embedding_dim, created_at}` | 409 `COLLECTION_EXISTS`, 409 `EMBEDDER_MISMATCH`, 422 |
+| GET | `/rag-service/v1/collections?page=0&size=20` | - | 200 `{items: [collection], total, page, size}` | 422 |
+| GET | `/rag-service/v1/collections/{name}` | - | 200 collection | 404 `COLLECTION_NOT_FOUND` |
+| DELETE | `/rag-service/v1/collections/{name}` | - | 204 (documents and chunks go with it) | 404 `COLLECTION_NOT_FOUND` |
+| PUT | `/rag-service/v1/collections/{name}/documents` | `{source, title?, content, metadata?}` | 201 `created` / 200 `updated`, `unchanged`: `{status, id, source, chunk_count}` | 404 `COLLECTION_NOT_FOUND`, 409 `EMBEDDER_MISMATCH`, 409 `DOCUMENT_CONFLICT`, 422 |
+| POST | `/rag-service/v1/collections/{name}/search` | `{query, top_k? (1..50, 5), mode? (hybrid\|vector\|keyword), filter? {key: scalar}, min_score?}` | 200 `{mode, results: [{content, score, ordinal, source, title, metadata}]}` best first | 404 `COLLECTION_NOT_FOUND`, 409 `EMBEDDER_MISMATCH` (vector, hybrid), 422 |
+
+No auth (local development only). No test users.
+
+## Collections convention
+
+The factory stores its knowledge in the collection `factory-lessons`. Document `source` = the lesson
+id or the file path. Metadata keys: `kind` (`lesson|retro|convention`), `service`, `job`, `tags`
+(list of strings). Search with `filter` (exact match on scalar keys, e.g. `{"service": "identity"}`).
 
 ## Non-negotiable
 
@@ -85,6 +101,10 @@ the test users. Keep it current in the same commit as the change.
 - **Git/infra**: no commit, push, `docker` or stack changes unless the user asks (the software
   factory's `/software-factory run` is that ask, for its own job branch).
 - **Local run**: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`, then
-  `.venv/bin/uvicorn app.main:app --reload --port 50005`. The `development` repo provides
-  Postgres and Keycloak (`dev-up`).
+  `.venv/bin/alembic upgrade head && .venv/bin/uvicorn app.main:app --reload --port 50005`. The
+  `development` repo provides Postgres (with pgvector) and Keycloak (`dev-up`).
+  `RAG_SERVICE_DATABASE_URL` points the app and Alembic at the database (default
+  `postgresql+psycopg://rag_app:rag_app@localhost:5432/rag`); set `RAG_SERVICE_TEST_DATABASE_URL`
+  to a disposable pgvector database to run the real-Postgres tests in `tests/repositories/`
+  (they skip without it, as in CI).
 - **Markdown** files stay under 200 lines.
