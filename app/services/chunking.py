@@ -6,7 +6,8 @@ import unicodedata
 from dataclasses import dataclass
 
 _TOKEN = re.compile(r"\w+|[^\w\s]")
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+# Unambiguous on purpose (linear time): the title is trimmed in Python, see _heading_title.
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(\S.*)$")
 _FENCE = "```"
 _PARAGRAPH_BREAK = re.compile(r"\n{2,}")
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
@@ -91,9 +92,18 @@ def _sections(text: str) -> list[_Section]:
         level = len(heading.group(1))
         while stack and stack[-1][0] >= level:
             stack.pop()
-        stack.append((level, heading.group(2)))
+        stack.append((level, _heading_title(heading.group(2))))
     close()
     return [section for section in sections if section.body or section.headings]
+
+
+def _heading_title(text: str) -> str:
+    """The heading text without trailing whitespace or a closing run of # preceded by a space."""
+    title = text.rstrip()
+    without_closing = title.rstrip("#")
+    if without_closing != title and (not without_closing or without_closing[-1] in " \t"):
+        title = without_closing.rstrip()
+    return title
 
 
 def _chunk_section(body: str, budget: int, overlap: int) -> list[str]:

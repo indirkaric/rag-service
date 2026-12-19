@@ -1,3 +1,5 @@
+import time
+
 from app.services.chunking import chunk_text, content_hash, count_tokens, normalize
 
 
@@ -83,3 +85,24 @@ def test_section_without_heading_keeps_body_alone_and_heading_only_text_is_kept(
     assert [chunk.content for chunk in chunk_text("Just text.", 512, 77)] == ["Just text."]
     assert [chunk.content for chunk in chunk_text("# Only a heading", 512, 77)] == ["# Only a heading"]
     assert chunk_text("", 512, 77) == []
+
+
+def test_heading_with_long_whitespace_runs_is_chunked_in_linear_time() -> None:
+    # The old heading regex backtracked cubically on this line (n=2000 did not finish in 120 s).
+    spaces = " " * 50_000
+    text = normalize(f"# {spaces}x{spaces}y\n\nBody.")
+
+    started = time.perf_counter()
+    chunks = chunk_text(text, 512, 77)
+
+    assert time.perf_counter() - started < 2
+    assert chunks[0].content.startswith("x")
+    assert chunks[0].content.endswith("y\n\nBody.")
+
+
+def test_heading_title_drops_closing_hashes_only_after_a_space() -> None:
+    text = normalize("## Setup ##\n\nOne.\n\n## C#\n\nTwo.\n\n#\tTabbed #\t\n\nThree.\n\n#NoSpace\n\nFour.")
+
+    contents = [chunk.content for chunk in chunk_text(text, 512, 77)]
+
+    assert contents == ["Setup\n\nOne.", "C#\n\nTwo.", "Tabbed\n\nThree.\n\n#NoSpace\n\nFour."]
