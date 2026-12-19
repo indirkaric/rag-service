@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/rag-service"
     port: int = 50005
 
-    database_url: str = "postgresql+psycopg://rag_app:rag_app@localhost:5432/rag"
+    database_url: str = "postgresql+psycopg://rag_app:rag_app@localhost:5472/rag"
 
     embedder: Literal["fastembed"] = "fastembed"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
