@@ -1,0 +1,30 @@
+name: ci
+
+# Lint, format check and tests with coverage >= 80 % on every push and pull request.
+# The software factory waits for this workflow before it merges a PR.
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint and format
+        run: ruff check . && ruff format --check .
+      - name: Tests and coverage
+        run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80
