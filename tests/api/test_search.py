@@ -59,6 +59,20 @@ def test_filter_restricts_results(client: TestClient) -> None:
     assert all(hit["metadata"]["service"] == "identity" for hit in results)
 
 
+def test_no_match_returns_204(client: TestClient) -> None:
+    response = client.post(URL, json={"query": "which port does a service publish", "filter": {"service": "nobody"}})
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+def test_min_score_filters_everything_returns_204(client: TestClient) -> None:
+    response = client.post(URL, json={"query": "which port does a service publish", "min_score": 1e9})
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
 def test_keyword_mode_finds_exact_term(client: TestClient) -> None:
     response = client.post(URL, json={"query": "append-only", "mode": "keyword"})
 

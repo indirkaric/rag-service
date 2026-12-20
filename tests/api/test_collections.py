@@ -62,6 +62,22 @@ def test_list_is_paginated(client: TestClient) -> None:
     assert client.get(URL, params={"page": -1}).status_code == 422
 
 
+def test_list_empty_returns_204(client: TestClient) -> None:
+    response = client.get(URL)
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+def test_list_page_past_the_end_returns_204(client: TestClient) -> None:
+    client.post(URL, json={"name": "factory-lessons"})
+
+    response = client.get(URL, params={"page": 5})
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
 def test_get_returns_200(client: TestClient) -> None:
     client.post(URL, json={"name": "factory-lessons"})
 

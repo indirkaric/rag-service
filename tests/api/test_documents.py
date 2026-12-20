@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.api.documents import get_document_service
 from app.config import Settings
 from app.services.documents import DocumentService
-from tests.fakes import FakeCollectionRepository, FakeEmbedder
+from tests.fakes import FakeCollectionRepository, FakeDocumentRepository, FakeEmbedder
 
 URL = "/rag-service/v1/collections/factory-lessons/documents"
 BODY = {
@@ -22,36 +22,43 @@ def collection(collections_repo: FakeCollectionRepository, embedder: FakeEmbedde
     collections_repo.create("factory-lessons", None, embedder.model_name, embedder.dimension)
 
 
-def test_create_returns_201(client: TestClient) -> None:
+def test_create_returns_204(client: TestClient, documents_repo: FakeDocumentRepository) -> None:
     response = client.put(URL, json=BODY)
 
-    assert response.status_code == 201
-    body = response.json()
-    assert body["status"] == "created"
-    assert body["source"] == "lesson-001"
-    assert body["chunk_count"] == 1
-    assert body["id"]
+    assert response.status_code == 204
+    assert response.content == b""
+    [document] = documents_repo.documents.values()
+    assert document.source == "lesson-001"
+    assert documents_repo.chunk_count(document.id) == 1
 
 
-def test_unchanged_returns_200(client: TestClient, embedder: FakeEmbedder) -> None:
-    created = client.put(URL, json=BODY).json()
+def test_unchanged_returns_204(
+    client: TestClient, embedder: FakeEmbedder, documents_repo: FakeDocumentRepository
+) -> None:
+    client.put(URL, json=BODY)
     calls = embedder.calls
 
     response = client.put(URL, json=BODY)
 
-    assert response.status_code == 200
-    assert response.json() == {**created, "status": "unchanged"}
+    assert response.status_code == 204
+    assert response.content == b""
     assert embedder.calls == calls
+    assert len(documents_repo.saves) == 1
 
 
-def test_updated_returns_200(client: TestClient) -> None:
-    created = client.put(URL, json=BODY).json()
+def test_updated_returns_204(client: TestClient, documents_repo: FakeDocumentRepository) -> None:
+    client.put(URL, json=BODY)
+    [created] = documents_repo.documents.values()
+    old_hash = created.content_hash
 
     response = client.put(URL, json={**BODY, "content": "# Liquibase\n\nChangesets are append-only."})
 
-    assert response.status_code == 200
-    assert response.json()["status"] == "updated"
-    assert response.json()["id"] == created["id"]
+    assert response.status_code == 204
+    assert response.content == b""
+    [updated] = documents_repo.documents.values()
+    assert updated.id == created.id
+    assert updated.content_hash != old_hash
+    assert documents_repo.chunks[updated.id][0].content.endswith("Changesets are append-only.")
 
 
 def test_unknown_collection_returns_404(client: TestClient) -> None:

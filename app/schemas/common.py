@@ -10,3 +10,10 @@ class Page[T](BaseModel):
     total: int
     page: int
     size: int
+
+
+class ErrorResponse(BaseModel):
+    """The body of every domain error response (documents the errors.py handler's output)."""
+
+    code: str
+    message: str

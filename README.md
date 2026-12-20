@@ -58,13 +58,14 @@ BASE=http://localhost:50005/rag-service/v1
 curl -s -X POST "$BASE/collections" -H 'Content-Type: application/json' \
   -d '{"name":"factory-lessons","description":"Accepted factory lessons"}'
 
-# Store or update a lesson (201 created, 200 updated; 200 unchanged when nothing changed).
+# Store or update a lesson (204, no body, on create, update and unchanged).
 curl -s -X PUT "$BASE/collections/factory-lessons/documents" -H 'Content-Type: application/json' \
   -d '{"source":"lesson-001","title":"Liquibase is additive",
        "content":"# Liquibase\n\nNever edit an existing changeset; add a new one.",
        "metadata":{"kind":"lesson","service":"identity","job":"001-add-users","tags":["db","liquibase"]}}'
 
-# Before a model call: fetch the lessons relevant to the task, for one service only.
+# Before a model call: fetch the lessons relevant to the task, for one service only
+# (204, no body, when nothing matches).
 curl -s -X POST "$BASE/collections/factory-lessons/search" -H 'Content-Type: application/json' \
   -d '{"query":"how do I change an existing table","top_k":5,"filter":{"service":"identity"}}'
 ```
