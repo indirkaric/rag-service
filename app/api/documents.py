@@ -9,7 +9,8 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.repositories.collections import CollectionRepository
 from app.repositories.documents import DocumentRepository
-from app.schemas.documents import DocumentUpsert, DocumentUpsertResponse
+from app.schemas.common import ErrorResponse
+from app.schemas.documents import DocumentUpsert
 from app.services.documents import DocumentService
 from app.services.embeddings import Embedder, get_embedder
 
@@ -26,18 +27,17 @@ def get_document_service(
 
 @router.put(
     "",
-    response_model=DocumentUpsertResponse,
-    status_code=status.HTTP_200_OK,
-    responses={status.HTTP_201_CREATED: {"model": DocumentUpsertResponse, "description": "Document created"}},
-    summary="Create or replace a document by source (201 created, 200 updated or unchanged)",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "COLLECTION_NOT_FOUND"},
+        status.HTTP_409_CONFLICT: {"model": ErrorResponse, "description": "EMBEDDER_MISMATCH or DOCUMENT_CONFLICT"},
+    },
+    summary="Create or replace a document by source (204 on create, update and unchanged)",
 )
 def upsert_document(
     name: str,
     request: DocumentUpsert,
-    response: Response,
     service: Annotated[DocumentService, Depends(get_document_service)],
-) -> DocumentUpsertResponse:
-    result = service.upsert(name, request)
-    if result.status == "created":
-        response.status_code = status.HTTP_201_CREATED
-    return result
+) -> None:
+    service.upsert(name, request)

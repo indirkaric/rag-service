@@ -36,11 +36,11 @@ the test users. Keep it current in the same commit as the change.
 |---|---|---|---|---|
 | GET | `/rag-service/health` | - | `{"status": "UP"}` | - |
 | POST | `/rag-service/v1/collections` | `{name, description?}` (name `^[a-z0-9][a-z0-9-]{0,62}$`) | 201 `{name, description, embedding_model, embedding_dim, created_at}` | 409 `COLLECTION_EXISTS`, 409 `EMBEDDER_MISMATCH`, 422 |
-| GET | `/rag-service/v1/collections?page=0&size=20` | - | 200 `{items: [collection], total, page, size}` | 422 |
+| GET | `/rag-service/v1/collections?page=0&size=20` | - | 200 `{items: [collection], total, page, size}`; 204 no body when the page is empty | 422 |
 | GET | `/rag-service/v1/collections/{name}` | - | 200 collection | 404 `COLLECTION_NOT_FOUND` |
 | DELETE | `/rag-service/v1/collections/{name}` | - | 204 (documents and chunks go with it) | 404 `COLLECTION_NOT_FOUND` |
-| PUT | `/rag-service/v1/collections/{name}/documents` | `{source, title?, content, metadata?}` | 201 `created` / 200 `updated`, `unchanged`: `{status, id, source, chunk_count}` | 404 `COLLECTION_NOT_FOUND`, 409 `EMBEDDER_MISMATCH`, 409 `DOCUMENT_CONFLICT`, 422 |
-| POST | `/rag-service/v1/collections/{name}/search` | `{query, top_k? (1..50, 5), mode? (hybrid\|vector\|keyword), filter? {key: scalar}, min_score?}` | 200 `{mode, results: [{content, score, ordinal, source, title, metadata}]}` best first | 404 `COLLECTION_NOT_FOUND`, 409 `EMBEDDER_MISMATCH` (vector, hybrid), 422 |
+| PUT | `/rag-service/v1/collections/{name}/documents` | `{source, title?, content, metadata?}` | 204 no body (created, updated or unchanged) | 404 `COLLECTION_NOT_FOUND`, 409 `EMBEDDER_MISMATCH`, 409 `DOCUMENT_CONFLICT`, 422 |
+| POST | `/rag-service/v1/collections/{name}/search` | `{query, top_k? (1..50, 5), mode? (hybrid\|vector\|keyword), filter? {key: scalar}, min_score?}` | 200 `{mode, results: [{content, score, ordinal, source, title, metadata}]}` best first; 204 no body when nothing matches | 404 `COLLECTION_NOT_FOUND`, 409 `EMBEDDER_MISMATCH` (vector, hybrid), 422 |
 
 No auth (local development only). No test users.
 
@@ -59,13 +59,13 @@ id or the file path. Metadata keys: `kind` (`lesson|retro|convention`), `service
   typed return); never return ORM objects or raw dicts. Validation lives in the schema
   (`Field(min_length=..)`, validators), not in the router. Responses never leak internal ids,
   passwords, tokens or stack traces.
-- **Status codes**: 201 + body on create, 200 on read/update, 204 on delete, 404 for a missing
-  resource, 409 for a conflict, 422 for invalid input (FastAPI's own), 400 for a rule the input
-  breaks. Domain errors map to them in one place: the handlers in `errors.py`, body
+- **Status codes**: 201 + body on create, 200 on read/update, 204 on delete, 204 (no body) for an
+  empty list and for the upsert PUT, never 404 for an empty list, 404 for a missing resource,
+  409 for a conflict, 422 for invalid input (FastAPI's own), 400 for a rule the input breaks. Domain errors map to them in one place: the handlers in `errors.py`, body
   `{"code": "<UPPER_SNAKE>", "message": "<text>"}`.
 - **Paths**: plural nouns, kebab-case, under the prefix: `/rag-service/v1/<resources>/{id}`.
   Pagination: `page` (from 0) and `size` (default 20, max 100) query params, response
-  `{"items": [...], "total": n, "page": p, "size": s}`.
+  `{"items": [...], "total": n, "page": p, "size": s}`; an empty page answers 204 with no body.
 - **Config**: everything environment-specific comes from `Settings` (env `RAG_SERVICE_*`); no URL,
   credential or port in code. Secrets never in the repo.
 - **Typing**: every function has type hints; `Any` only where a library forces it.
